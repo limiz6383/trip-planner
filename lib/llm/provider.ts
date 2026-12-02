@@ -282,10 +282,16 @@ export interface DiscussItineraryParams {
 // Anthropic implementation
 // ---------------------------------------------------------------------------
 
-const MODEL = "claude-opus-4-5";
+// Model ids can be overridden from .env.local so a model retirement is a config
+// change, not a code change.
+const MODEL = process.env.ANTHROPIC_MODEL || "claude-opus-5-5";
 // Itinerary generation emits a large JSON payload; Opus can take ~30s for that.
 // Sonnet is markedly faster and more than capable for structured itineraries.
-const ITINERARY_MODEL = "claude-sonnet-4-5";
+const ITINERARY_MODEL =
+  process.env.ANTHROPIC_ITINERARY_MODEL || "claude-sonnet-5-5";
+// Current models always think (adaptive). Low effort keeps the planner calls
+// quick; thinking tokens count toward max_tokens, so limits leave headroom.
+const LOW_EFFORT = { effort: "low" } as const;
 
 /** System prompt for the consulting conversation phase */
 const CONSULTING_SYSTEM_PROMPT = `You are a knowledgeable travel planning assistant helping a user plan a trip.
@@ -756,7 +762,8 @@ export class AnthropicProvider implements LLMProvider {
 
     const response = await client.messages.create({
       model: MODEL,
-      max_tokens: 1024,
+      max_tokens: 4096,
+      output_config: LOW_EFFORT,
       system: CONSULTING_SYSTEM_PROMPT,
       messages,
     });
@@ -807,15 +814,14 @@ export class AnthropicProvider implements LLMProvider {
   ): Promise<string> {
     const response = await client.messages.create({
       model: ITINERARY_MODEL,
-      max_tokens: 8192,
+      max_tokens: 16000,
+      output_config: LOW_EFFORT,
       system,
       messages: [
         { role: "user", content: userContent },
-        { role: "assistant", content: "{" },
       ],
     });
     return (
-      "{" +
       response.content
         .filter((b): b is Anthropic.TextBlock => b.type === "text")
         .map((b) => b.text)
@@ -861,7 +867,7 @@ export class AnthropicProvider implements LLMProvider {
           model: ITINERARY_MODEL,
           system: ITINERARY_SYSTEM_PROMPT,
           userContent,
-          maxTokens: 8192,
+          maxTokens: 16000,
         });
       } catch (err) {
         console.error("Web search planning failed, falling back:", err);
@@ -935,7 +941,7 @@ export class AnthropicProvider implements LLMProvider {
           model: ITINERARY_MODEL,
           system: ITINERARY_REVISION_SYSTEM_PROMPT,
           userContent,
-          maxTokens: 8192,
+          maxTokens: 16000,
         });
       } catch (err) {
         console.error("Web search planning failed, falling back:", err);
@@ -1002,16 +1008,15 @@ export class AnthropicProvider implements LLMProvider {
 
     const response = await client.messages.create({
       model: ITINERARY_MODEL,
-      max_tokens: 800,
+      max_tokens: 4000,
+      output_config: LOW_EFFORT,
       system: ACTIVITY_REVISION_SYSTEM_PROMPT,
       messages: [
         { role: "user", content: userContent },
-        { role: "assistant", content: "{" },
       ],
     });
 
     const raw =
-      "{" +
       (response.content
         .filter((block): block is Anthropic.TextBlock => block.type === "text")
         .map((block) => block.text)
@@ -1054,16 +1059,15 @@ export class AnthropicProvider implements LLMProvider {
 
     const response = await client.messages.create({
       model: ITINERARY_MODEL,
-      max_tokens: 2048,
+      max_tokens: 8000,
+      output_config: LOW_EFFORT,
       system: DAY_REVISION_SYSTEM_PROMPT,
       messages: [
         { role: "user", content: userContent },
-        { role: "assistant", content: "{" },
       ],
     });
 
     const raw =
-      "{" +
       (response.content
         .filter((block): block is Anthropic.TextBlock => block.type === "text")
         .map((block) => block.text)
@@ -1115,15 +1119,14 @@ export class AnthropicProvider implements LLMProvider {
     const plain = async (): Promise<string> => {
       const response = await client.messages.create({
         model: ITINERARY_MODEL,
-        max_tokens: 1500,
+        max_tokens: 6000,
+        output_config: LOW_EFFORT,
         system: DESTINATION_GUIDE_SYSTEM_PROMPT,
         messages: [
           { role: "user", content: userContent },
-          { role: "assistant", content: "{" },
         ],
       });
       return (
-        "{" +
         response.content
           .filter((block): block is Anthropic.TextBlock => block.type === "text")
           .map((block) => block.text)
@@ -1136,7 +1139,7 @@ export class AnthropicProvider implements LLMProvider {
           model: ITINERARY_MODEL,
           system: DESTINATION_GUIDE_SYSTEM_PROMPT,
           userContent,
-          maxTokens: 2500,
+          maxTokens: 8000,
         });
       } catch (err) {
         console.error("Web search destination guide failed, falling back:", err);
@@ -1180,7 +1183,8 @@ export class AnthropicProvider implements LLMProvider {
 
     const response = await client.messages.create({
       model: ITINERARY_MODEL,
-      max_tokens: 700,
+      max_tokens: 4000,
+      output_config: LOW_EFFORT,
       system: `${DISCUSS_SYSTEM_PROMPT}\n\n${context}`,
       messages: params.messages.map((m) => ({
         role: m.role,
