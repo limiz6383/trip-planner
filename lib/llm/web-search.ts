@@ -39,8 +39,8 @@ export function extractJsonObject(raw: string): string {
 }
 
 /**
- * Run a planning request with web search. No assistant prefill (the model
- * researches before answering); resumes pause_turn. Returns the final text.
+ * Run a planning request with web search. No assistant prefill (current models
+ * reject it, and the model researches before answering); resumes pause_turn. Returns the final text.
  */
 export async function runWithWebSearch(
   client: Anthropic,
@@ -53,6 +53,7 @@ export async function runWithWebSearch(
     const res = await client.messages.create({
       model: args.model,
       max_tokens: args.maxTokens,
+      output_config: { effort: "low" },
       system: args.system + WEB_SEARCH_ADDENDUM,
       tools: [
         { type: "web_search_20250305", name: "web_search", max_uses: WEB_SEARCH_MAX_USES },
